@@ -109,7 +109,6 @@ dialog{border:2px solid var(--acc)}
  <section id="rep" hidden style="display:flex;flex-direction:column;gap:16px"></section>
  <div id="inv" style="display:flex;flex-direction:column;gap:18px">
  <div class="stats" id="stats"></div>
- <section class="row" style="flex-direction:column;align-items:stretch"><h2>AMS v P2S</h2><div class="ams" id="ams"></div></section>
  <div class="filters"><input id="q" placeholder="Hledat barvu, značku, poznámku" aria-label="Hledat"><select id="fm" aria-label="Materiál"></select><select id="fs" aria-label="Zobrazení"><option value="act">Aktivní</option><option value="low">Docházející</option><option value="done">Prázdné</option><option value="all">Všechny</option></select></div>
  <div class="row between"><select id="so" aria-label="Řazení" style="width:auto;max-width:60%"><option value="mat">Řadit: materiál</option><option value="name">Řadit: název</option><option value="left">Nejméně zbývá</option><option value="date">Nejnovější nákup</option><option value="ppk">Nejdražší na kg</option><option value="rating">Nejlépe hodnocené</option></select><button id="sel">Vybrat více</button></div>
  <div class="card" id="bulk" hidden><b id="bn">Vybráno: 0</b><div class="row"><button id="ball">Vybrat vše zobrazené</button><button id="bnone">Zrušit výběr</button></div><div class="row"><select id="bl" style="width:auto"><option>Sklad</option><option>Externí cívka</option><option>Sušička</option></select><button id="bmove">Přesunout</button></div><div class="row"><button id="bnb">Nekupovat znovu</button><button id="bdel" class="danger">Smazat</button></div></div>
@@ -136,7 +135,6 @@ function render(){
  $('#add').disabled=$('#imp').disabled=!ready;
  const act=spools.filter(s=>s.left>0);
  $('#stats').innerHTML=[['Cívek',act.length],['Zásoba',(act.reduce((a,s)=>a+s.left,0)/1000).toLocaleString('cs-CZ',{maximumFractionDigits:2})+' kg'],['Hodnota zásoby',Math.round(act.reduce((a,s)=>a+s.price*s.left/(s.total||1),0)).toLocaleString('cs-CZ')+' Kč'],['Dochází',act.filter(isLow).length]].map(([k,v])=>`<div><b>${v}</b><span class="mut">${k}</span></div>`).join('');
- $('#ams').innerHTML=[1,2,3,4].map(i=>{const s=spools.find(x=>x.loc==='AMS '+i);return `<div class="slot" style="--c:${s?hex(s.color):'var(--line)'}"><b>Slot ${i}</b>${spool(s,46)}<span>${s?esc(s.mat)+'<br>'+esc(s.name)+'<br>'+g(s.left):'volný'}</span></div>`}).join('');
  const m=$('#fm').value,mats=[...new Set(spools.map(s=>s.mat))].sort();
  $('#fm').innerHTML='<option value="">Všechny materiály</option>'+mats.map(x=>`<option>${esc(x)}</option>`).join('');$('#fm').value=mats.includes(m)?m:'';
  const q=$('#q').value.toLowerCase(),fs=$('#fs').value;
