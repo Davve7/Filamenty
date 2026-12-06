@@ -75,6 +75,7 @@ dialog form{display:flex;flex-direction:column;gap:12px}
 a.btn{text-decoration:none;display:inline-block;font:600 14px 'DM Sans',system-ui,sans-serif;border:1px solid var(--line);padding:9px 14px;border-radius:8px}
 a.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--accfg)}
 .bar{height:8px;border-radius:4px;background:var(--s1)}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}th,td{padding:6px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left;padding-left:0}th{color:var(--mut);font-weight:500}tr.tot td{font-weight:700;border-bottom:0}
 #msg{color:var(--warn);font-weight:600}
 @media(max-width:520px){.filters{grid-template-columns:1fr 1fr}.filters input{grid-column:1/-1}}
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -101,7 +102,7 @@ dialog{border:2px solid var(--acc)}
 </head>
 <body>
 <main>
- <div class="row between"><h1>Moje filamenty</h1><div class="row"><button id="th" aria-label="Přepnout vzhled"></button><button id="imp">Odečíst tisk ze souboru</button><button id="add" class="pri">Přidat cívku</button></div></div>
+ <div class="row between"><h1>Moje filamenty</h1><div class="row"><button id="th" aria-label="Přepnout vzhled"></button><button id="cost">Cena tisku</button><button id="imp">Odečíst tisk ze souboru</button><button id="add" class="pri">Přidat cívku</button></div></div>
  <div class="rainbow"></div>
  <div id="msg" role="status">Připojuji úložiště…</div>
  <div id="tabs"><button data-t="inv" aria-pressed="true">Zásoba</button><button data-t="rep" aria-pressed="false">Přehledy</button><button data-t="buy" aria-pressed="false">Nákup</button></div>
@@ -168,14 +169,58 @@ function edit(s,isNew,after){s=s||{name:'',brand:'Bambu Lab',mat:'PLA',color:'#0
 const deducted=(s,grams,title)=>({...s,left:Math.max(0,Math.round((s.left-grams)*10)/10),log:[...(s.log||[]),{d:new Date().toLocaleDateString('cs-CZ'),i:today(),g:grams,t:title}].slice(-400)});
 function weigh(s){open(`<h2>Zvážit: ${esc(s.name)}</h2><div class="mut">Zvaž cívku i s filamentem. Aplikace odečte prázdnou cívku a dopočítá zbytek. Výchozí 250 g je odhad, zvaž si jednu prázdnou cívku a hodnotu uprav.</div><label>Hmotnost zvážené cívky (g)<input id="wg" inputmode="decimal" required></label><label>Prázdná cívka (g)<input id="wt" inputmode="decimal" value="${esc(s.tare??250)}"></label><div id="wr" class="g"></div>`,async()=>{const gross=num($('#wg').value),tare=num($('#wt').value),left=Math.round((gross-tare)*10)/10;if(gross<=0)fail('Zadej hmotnost.');if(left<0)fail('Zvážená hmotnost je menší než prázdná cívka.');if(left>s.total*1.1)fail('Vychází víc než plná náplň. Zkontroluj hmotnost.');const cur=spools.find(x=>x.id===s.id);if(!cur)fail('Cívka už neexistuje.');await save({...cur,left,tare})});const upd=()=>{const l=num($('#wg').value)-num($('#wt').value);$('#wr').textContent=$('#wg').value&&l>=0?'Zbývá '+g(l):''};$('#wg').oninput=$('#wt').oninput=upd}
 function use(s){open(`<h2>Odečíst: ${esc(s.name)}</h2><label>Spotřeba (g)<input id="u" inputmode="decimal" required></label><label>Co se tisklo<input id="ut"></label>`,async()=>{const n=num($('#u').value);if(n<=0)fail('Zadej počet gramů.');const cur=spools.find(x=>x.id===s.id);if(!cur)fail('Cívka už neexistuje.');await save(deducted(cur,n,$('#ut').value.trim()))})}
-async function unzip(file){const b=new Uint8Array(await file.arrayBuffer()),d=new DataView(b.buffer);let e=b.length-22;while(e>=0&&d.getUint32(e,true)!==0x06054b50)e--;if(e<0)fail('Tohle není soubor 3MF.');
+async function zipRead(file,match){const b=new Uint8Array(await file.arrayBuffer()),d=new DataView(b.buffer);let e=b.length-22;while(e>=0&&d.getUint32(e,true)!==0x06054b50)e--;if(e<0)fail('Tohle není soubor 3MF.');const out=[];
  let p=d.getUint32(e+16,true);for(let i=0,n=d.getUint16(e+10,true);i<n;i++){const meth=d.getUint16(p+10,true),size=d.getUint32(p+20,true),nl=d.getUint16(p+28,true),off=d.getUint32(p+42,true),name=new TextDecoder().decode(b.subarray(p+46,p+46+nl));
-  if(name==='Metadata/slice_info.config'){const st=off+30+d.getUint16(off+26,true)+d.getUint16(off+28,true),raw=b.subarray(st,st+size);return meth===0?new TextDecoder().decode(raw):await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()}
+  if(match(name)){const st=off+30+d.getUint16(off+26,true)+d.getUint16(off+28,true),raw=b.subarray(st,st+size);out.push({name,text:meth===0?new TextDecoder().decode(raw):await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()})}
   p+=46+nl+d.getUint16(p+30,true)+d.getUint16(p+32,true)}
- fail('V souboru chybí údaje o spotřebě. Vyexportuj naslicovaný soubor (.gcode.3mf).')}
-function plates(xml){return [...new DOMParser().parseFromString(xml,'text/xml').querySelectorAll('plate')].map((p,i)=>({n:p.querySelector('metadata[key="index"]')?.getAttribute('value')||i+1,f:[...p.querySelectorAll('filament')].map(f=>({type:f.getAttribute('type')||'',color:(f.getAttribute('color')||'').slice(0,7),g:num(f.getAttribute('used_g'))})).filter(f=>f.g>0)})).filter(p=>p.f.length)}
+ return out}
+async function unzip(file){const r=await zipRead(file,n=>n==='Metadata/slice_info.config');if(!r.length)fail('V souboru chybí údaje o spotřebě. Vyexportuj naslicovaný soubor (.gcode.3mf).');return r[0].text}
+function plates(xml){return [...new DOMParser().parseFromString(xml,'text/xml').querySelectorAll('plate')].map((p,i)=>({n:p.querySelector('metadata[key="index"]')?.getAttribute('value')||i+1,f:[...p.querySelectorAll('filament')].map(f=>({type:f.getAttribute('type')||'',color:(f.getAttribute('color')||'').slice(0,7),g:num(f.getAttribute('used_g'))})).filter(f=>f.g>0),t:num(p.querySelector('metadata[key="prediction"]')?.getAttribute('value'))})).filter(p=>p.f.length)}
 const dist=(a,b)=>[1,3,5].reduce((s,i)=>s+(parseInt(hex(a).substr(i,2),16)-parseInt(hex(b).substr(i,2),16))**2,0);
 function guess(f){const score=s=>(s.mat.startsWith(f.type)?0:1e6)+dist(s.color,f.color)+(/^AMS|Ext/.test(s.loc)?0:500);return spools.filter(s=>s.left>0).sort((a,b)=>score(a)-score(b)).find(s=>s.mat.startsWith(f.type))?.id||''}
+/* ---------- cena tisku ---------- */
+const DENS=m=>/PETG/i.test(m)?1.27:/ABS/i.test(m)?1.04:/ASA/i.test(m)?1.07:/TPU/i.test(m)?1.21:/^PA/i.test(m)?1.14:/^PC/i.test(m)?1.2:1.24;
+const tri=(a,b,c)=>a[0]*(b[1]*c[2]-b[2]*c[1])-a[1]*(b[0]*c[2]-b[2]*c[0])+a[2]*(b[0]*c[1]-b[1]*c[0]);
+async function stlVol(file){const buf=await file.arrayBuffer(),dv=new DataView(buf),n=dv.byteLength>=84?dv.getUint32(80,true):0;let v=0;
+ if(n>0&&dv.byteLength===84+50*n){for(let i=0;i<n;i++){const o=84+i*50+12,f=k=>dv.getFloat32(o+k*4,true);v+=tri([f(0),f(1),f(2)],[f(3),f(4),f(5)],[f(6),f(7),f(8)])}}
+ else{const t=new TextDecoder().decode(buf),re=/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g,P=[];let m;while((m=re.exec(t)))P.push([+m[1],+m[2],+m[3]]);if(P.length<3)fail('STL se nepodařilo přečíst.');for(let i=0;i+2<P.length;i+=3)v+=tri(P[i],P[i+1],P[i+2])}
+ return Math.abs(v)/6/1000}
+function modelVol(xml){const doc=new DOMParser().parseFromString(xml,'text/xml'),u={micron:.001,millimeter:1,centimeter:10,inch:25.4,foot:304.8,meter:1000}[doc.documentElement.getAttribute('unit')||'millimeter']||1;let v=0;
+ for(const m of doc.getElementsByTagName('mesh')){const V=[...m.getElementsByTagName('vertex')].map(x=>[+x.getAttribute('x'),+x.getAttribute('y'),+x.getAttribute('z')]);let t=0;for(const T of m.getElementsByTagName('triangle')){const a=V[+T.getAttribute('v1')],b=V[+T.getAttribute('v2')],c=V[+T.getAttribute('v3')];if(a&&b&&c)t+=tri(a,b,c)}v+=Math.abs(t)/6*u**3}
+ return v/1000}
+const pt=v=>{v=String(v).trim().replace(',','.');const m=v.match(/^(\d+):(\d{1,2})$/);if(m)return +m[1]+ +m[2]/60;const n=parseFloat(v);return isFinite(n)?n:0};
+const hm=h=>{const m=Math.round(h*60);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
+function costDlg(){const act=spools.filter(x=>x.left>0).sort(SORTS.mat);
+ if(!act.length){open('<h2>Cena tisku</h2><div class="mut">Nejdřív přidej aspoň jednu cívku s cenou, materiál se počítá z její ceny.</div>',async()=>{});$('#ok').hidden=true;return}
+ let cfg={kwh:5.5,w:150,wear:3,waste:8,margin:0,fill:40,spd:15};try{Object.assign(cfg,JSON.parse(localStorage.getItem('filamenty-cost')||'{}'))}catch{}
+ const def=(act.find(x=>/^PLA/.test(x.mat))||act[0]).id;let lines=[{g:0,sid:def}],title='Tisk',vol=0;
+ const opt=sid=>act.map(x=>`<option value="${esc(x.id)}" ${x.id===sid?'selected':''}>${esc(x.mat+' · '+x.name+' · '+g(x.left)+(x.price>0&&x.total>0?' · '+Math.round(x.price/x.total*1000)+' Kč/kg':''))}</option>`).join('');
+ const f=(l,id,v,x='')=>`<label>${l}<input id="${id}" value="${esc(v)}" inputmode="decimal" ${x}></label>`;
+ open(`<h2>Cena tisku</h2><label>Model (.stl, .3mf nebo naslicovaný .gcode.3mf)<input type="file" id="cf" accept=".stl,.3mf"></label><div id="cn" class="mut">Bez souboru zadej gramy a čas ručně.</div><div id="cl" style="display:flex;flex-direction:column;gap:8px"></div><button type="button" id="cadd">Přidat další materiál</button><div class="two">${f('Čas tisku (h nebo h:mm)','ct2','')}${f('Počet kusů','cq','1')}</div><details><summary>Nastavení výpočtu</summary><div class="two" style="margin-top:8px">${f('Elektřina (Kč/kWh)','ck',cfg.kwh)}${f('Příkon tiskárny (W)','cw',cfg.w)}${f('Opotřebení (Kč/h)','cu',cfg.wear)}${f('Odpad a očista (%)','cs',cfg.waste)}${f('Přirážka (%)','cm',cfg.margin)}${f('Zaplnění modelu (%)','cz',cfg.fill)}${f('Rychlost (g/h)','cv',cfg.spd)}</div><div class="mut">Zaplnění a rychlost se používají jen pro odhad z STL nebo 3MF bez slicování. U naslicovaného souboru jsou gramy i čas přesné.</div></details><div id="cres"></div>`,async()=>{
+  const q=Math.max(1,Math.round(num($('#cq').value))||1),use=lines.filter(l=>l.g>0);if(!use.length)fail('Zadej gramy aspoň u jednoho materiálu.');
+  for(const l of use){const cur=spools.find(x=>x.id===l.sid);if(!cur)fail('Cívka už neexistuje.');if(l.g*q>cur.left+0.5)fail('Na cívce '+cur.name+' zbývá málo ('+g(cur.left)+').');}
+  for(const l of use)await save(deducted(spools.find(x=>x.id===l.sid),Math.round(l.g*q*10)/10,title))});
+ $('#ok').textContent='Odečíst z cívek';
+ const draw=()=>{$('#cl').innerHTML=lines.map((l,i)=>`<div class="two"><label>Materiál ${lines.length>1?i+1:''}<select data-i="${i}">${opt(l.sid)}</select></label><label>Gramy za kus<input data-g="${i}" inputmode="decimal" value="${l.g?esc(Math.round(l.g*10)/10):''}"></label></div>`).join('')};
+ const calc=()=>{const v=id=>num($('#'+id).value),q=Math.max(1,Math.round(v('cq'))||1),h=pt($('#ct2').value);
+  cfg={kwh:v('ck'),w:v('cw'),wear:v('cu'),waste:v('cs'),margin:v('cm'),fill:v('cz')||40,spd:v('cv')||15};try{localStorage.setItem('filamenty-cost',JSON.stringify(cfg))}catch{}
+  let missing=false;const mat=lines.reduce((a,l)=>{const sp=spools.find(x=>x.id===l.sid);if(!sp||!(sp.price>0&&sp.total>0)){if(l.g>0)missing=true;return a}return a+l.g*(1+cfg.waste/100)*sp.price/sp.total},0),en=h*cfg.w/1000*cfg.kwh,we=h*cfg.wear,sub=mat+en+we,one=sub*(1+cfg.margin/100),gs=lines.reduce((a,l)=>a+l.g,0);
+  $('#cres').innerHTML=gs>0?`<div class="card"><div class="mut">Cena za kus</div><div class="g" style="font-size:34px">${kc(one)}</div>${q>1?`<div>Za ${q} ks: <b>${kc(one*q)}</b></div>`:''}${tbl(['Položka','Kč'],[['Materiál ('+Math.round(gs*(1+cfg.waste/100))+' g)',Math.round(mat)],['Elektřina ('+hm(h)+' h)',Math.round(en*10)/10],['Opotřebení tiskárny',Math.round(we*10)/10],['Přirážka '+cfg.margin+' %',Math.round((one-sub)*10)/10]])}${missing?'<div class="low">U vybrané cívky chybí cena, materiál se nepočítá.</div>':''}</div>`:'<div class="mut">Vyber model nebo zadej gramy a uvidíš cenu.</div>'};
+ const setLines=(L,t,note)=>{lines=L;if(t>0)$('#ct2').value=hm(t);$('#cn').textContent=note;draw();calc()};
+ draw();calc();
+ $('#cl').addEventListener('input',e=>{const i=e.target.dataset.g;if(i!==undefined){lines[+i].g=num(e.target.value);calc()}});
+ $('#cl').addEventListener('change',e=>{const i=e.target.dataset.i;if(i!==undefined){lines[+i].sid=e.target.value;calc()}});
+ $('#cadd').onclick=()=>{lines.push({g:0,sid:def});draw();calc()};
+ for(const id of ['ct2','cq','ck','cw','cu','cs','cm','cz','cv'])$('#'+id).oninput=calc;
+ $('#cf').onchange=async e=>{const file=e.target.files[0];if(!file)return;$('#err').textContent='';title=file.name.replace(/(\.gcode)?\.(3mf|stl)$/i,'');
+  try{let est=0,sl=null;
+   if(/\.stl$/i.test(file.name))est=await stlVol(file);
+   else{const si=await zipRead(file,n=>n==='Metadata/slice_info.config');if(si.length)sl=plates(si[0].text);
+    if(!sl||!sl.length){sl=null;const ms=await zipRead(file,n=>/\.model$/i.test(n));est=ms.reduce((a,m)=>a+modelVol(m.text),0)}}
+   if(sl&&sl.length){const L=sl.flatMap(p=>p.f).map(x=>({g:x.g,sid:guess(x)||def})),t=sl.reduce((a,p)=>a+p.t,0)/3600;setLines(L,t,'Z naslicovaného souboru'+(sl.length>1?' ('+sl.length+' desek sečteno)':'')+': přesné gramy a čas.')}
+   else{if(!(est>0))fail('V souboru jsem nenašel žádný objem. Zkus STL nebo naslicovaný soubor.');const sp=spools.find(x=>x.id===def),gr=est*DENS(sp.mat)*cfg.fill/100;setLines([{g:gr,sid:def}],gr/(cfg.spd||15),'Odhad z objemu '+est.toLocaleString('cs-CZ',{maximumFractionDigits:1})+' cm³ při zaplnění '+cfg.fill+' %. Je to hrubý odhad (±30 %), přesněji z naslicovaného souboru.')}
+  }catch(x){$('#err').textContent=x.user||'Soubor se nepodařilo přečíst.'}}}
+$('#cost').onclick=costDlg;
 function importDlg(){let rows=[],title='';
  open(`<h2>Odečíst tisk ze souboru</h2><div class="mut">V Bambu Studiu po naslicování zvol Export plate sliced file a vyber vzniklý .gcode.3mf. Odečítá se plánovaná spotřeba, takže zrušený tisk uprav ručně.</div><input type="file" id="file" accept=".3mf" aria-label="Soubor 3MF"><div id="res" style="display:flex;flex-direction:column;gap:10px"></div>`,async()=>{
   if(!rows.length)fail('Nejdřív vyber soubor.');const upd=new Map();
@@ -197,12 +242,19 @@ let tab='inv',per='m',ry=+today().slice(0,4),rm=+today().slice(5,7);
 const logIso=x=>{if(/^\d{4}-\d\d-\d\d$/.test(x.i||''))return x.i;const m=String(x.d||'').match(/(\d+)\.\s*(\d+)\.\s*(\d{4})/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:''};
 const kc=n=>Math.round(n).toLocaleString('cs-CZ')+' Kč';
 const kgs=n=>n>=1000?(n/1000).toLocaleString('cs-CZ',{maximumFractionDigits:2})+' kg':Math.round(n)+' g';
-function usage(){const out=[];for(const s of spools)for(const x of s.log||[]){const d=logIso(x);if(d&&num(x.g)>0)out.push({d,g:num(x.g),cost:num(x.g)*(s.total>0?s.price/s.total:0),mat:s.mat,brand:s.brand||'Bez značky',color:s.color,name:s.name,sid:s.id})}return out}
+function usage(){const out=[];for(const s of spools){const ppg=s.total>0?s.price/s.total:0,base={mat:s.mat,brand:s.brand||'Bez značky',color:s.color,name:s.name,sid:s.id},ds=(s.log||[]).map(logIso).filter(Boolean).sort(),y=(s.date||ds[0]||today()).slice(0,4);let lg=0;
+ for(const x of s.log||[]){const gg=num(x.g);if(gg<=0)continue;lg+=gg;const d=logIso(x);out.push({...base,d:d||y+'-00-00',nodate:!d,g:gg,cost:gg*ppg})}
+ const rest=Math.round((s.total-s.left-lg)*10)/10;if(rest>0.5)out.push({...base,d:y+'-00-00',nodate:true,g:rest,cost:rest*ppg})}return out}
+const STAV=s=>s.left<=0?'Prázdná':isLow(s)?'Dochází':s.left>=s.total?'Nová':'Načatá';
+function tbl(head,rows,foot){const t=r=>`<tr>${r.map((c,i)=>`<${i?'td':'th'}>${esc(c)}</${i?'td':'th'}>`).join('')}</tr>`;return `<div style="overflow-x:auto"><table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(t).join('')}${foot?`<tr class="tot">${foot.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`:''}</tbody></table></div>`}
+function groupTbl(keyf,label){const m={};for(const s of spools){const k=keyf(s);const o=m[k]=m[k]||{n:0,on:0,left:0,used:0,paid:0,val:0};o.n++;if(s.left>0)o.on++;o.left+=s.left;o.used+=Math.max(0,s.total-s.left);o.paid+=s.price;o.val+=s.total>0?s.price*s.left/s.total:0}
+ const rows=Object.entries(m).sort((a,b)=>b[1].n-a[1].n),row=([k,o])=>[k,o.n,o.on,(o.left/1000).toLocaleString('cs-CZ',{maximumFractionDigits:2}),(o.used/1000).toLocaleString('cs-CZ',{maximumFractionDigits:2}),kc(o.paid),kc(o.val)],T=rows.reduce((a,[,o])=>{for(const k in o)a[k]=(a[k]||0)+o[k];return a},{});
+ return tbl([label,'Cívek','Na skladě','Zbývá kg','Spotřebováno kg','Utraceno','Hodnota zásoby'],rows.map(row),T.n?row(['Celkem',T]):null)}
 function bars(items,fmt){const W=360,H=170,L=44,B=22,T=10,max=Math.max(...items.map(i=>i.v),1),step=(()=>{const raw=max/4,mag=10**Math.floor(Math.log10(raw||1)),r=raw/mag;return(r<=1?1:r<=2?2:r<=5?5:10)*mag})(),top=Math.ceil(max/step)*step,bw=(W-L)/items.length;
  let o=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sloupcový graf">`;
  for(let t=0;t<=top+1e-9;t+=step){const y=T+(H-T-B)*(1-t/top);o+=`<line class="gl" x1="${L}" x2="${W}" y1="${y}" y2="${y}"/><text x="${L-4}" y="${y+4}" text-anchor="end">${fmt(t)}</text>`}
  const every=items.length>16?(items.length>24?5:2):1;
- items.forEach((it,i)=>{const h=(H-T-B)*it.v/top,x=L+i*bw+bw*.18,w=bw*.64;o+=`<rect x="${x}" y="${H-B-h}" width="${w}" height="${Math.max(h,it.v>0?1:0)}" rx="2" fill="var(--acc)"><title>${esc(it.l)}: ${esc(fmt(it.v))}</title></rect>`;if(i%every===0)o+=`<text x="${x+w/2}" y="${H-6}" text-anchor="middle">${esc(it.l)}</text>`});
+ items.forEach((it,i)=>{const h=(H-T-B)*it.v/top,x=L+i*bw+bw*.18,w=bw*.64;o+=`<rect x="${x}" y="${H-B-h}" width="${w}" height="${Math.max(h,it.v>0?1:0)}" rx="2" fill="var(--acc)"><title>${esc(it.t||it.l)}: ${esc(fmt(it.v))}</title></rect>`;if(i%every===0)o+=`<text x="${x+w/2}" y="${H-6}" text-anchor="middle">${esc(it.l)}</text>`});
  return o+'</svg>'}
 function donut(parts,unit){const tot=parts.reduce((a,p)=>a+p.v,0);if(!tot)return'<div class="mut">V tomto období nic není.</div>';
  let a=-Math.PI/2,o='<svg viewBox="0 0 100 100" role="img" aria-label="Koláčový graf">';const R=46,r=26;
@@ -215,22 +267,26 @@ function report(){const U=usage(),yr=String(ry),ym=yr+'-'+String(rm).padStart(2,
  const used=U.filter(u=>inP(u.d)),g=used.reduce((a,u)=>a+u.g,0),cost=used.reduce((a,u)=>a+u.cost,0);
  const bought=spools.filter(s=>s.date&&inP(s.date)),spent=bought.reduce((a,s)=>a+s.price,0),kg=bought.reduce((a,s)=>a+s.total,0);
  let items,title;
- if(per==='y'){items=MS.map((l,i)=>({l,v:used.filter(u=>u.d.startsWith(yr+'-'+String(i+1).padStart(2,'0'))).reduce((a,u)=>a+u.g,0)}));title='Spotřeba po měsících'}
+ if(per==='y'){items=MS.map((l,i)=>({l,v:used.filter(u=>u.d.startsWith(yr+'-'+String(i+1).padStart(2,'0'))).reduce((a,u)=>a+u.g,0)}));items.push({l:'?',t:'Bez data (podle stavu cívek)',v:used.filter(u=>u.nodate).reduce((a,u)=>a+u.g,0)});title='Spotřeba po měsících'}
  else{const n=new Date(ry,rm,0).getDate();items=Array.from({length:n},(_,i)=>({l:String(i+1),v:used.filter(u=>+u.d.slice(8)===i+1).reduce((a,u)=>a+u.g,0)}));title='Spotřeba po dnech'}
  let buy;if(per==='y')buy=MS.map((l,i)=>({l,v:spools.filter(s=>s.date&&s.date.startsWith(yr+'-'+String(i+1).padStart(2,'0'))).reduce((a,s)=>a+s.price,0)}));
  const stock=withCol(Object.values(spools.filter(s=>s.left>0).reduce((m,s)=>{(m[s.mat]=m[s.mat]||{l:s.mat,v:0}).v+=s.left;return m},{})).sort((a,b)=>b.v-a.v)),pk=Object.entries(spools.filter(s=>s.price>0&&s.total>0).reduce((m,s)=>{const o=m[s.mat]=m[s.mat]||{p:0,t:0};o.p+=s.price;o.t+=s.total;return m},{})).map(([l,o])=>({l,v:o.p/o.t*1000})).sort((a,b)=>b.v-a.v),pmax=Math.max(...pk.map(x=>x.v),1);
+ const dated=used.filter(u=>!u.nodate),gd=dated.reduce((a,u)=>a+u.g,0),nod=used.filter(u=>u.nodate).reduce((a,u)=>a+u.g,0);
  const label=per==='y'?yr:MN[rm-1]+' '+ry,empty=!U.length&&!spools.some(s=>s.date);
  $('#rep').innerHTML=`<div class="row between"><div class="seg"><button data-p="m" aria-pressed="${per==='m'}">Měsíc</button><button data-p="y" aria-pressed="${per==='y'}">Rok</button></div><div class="row nav"><button data-n="-1" aria-label="Předchozí">‹</button><b>${esc(label)}</b><button data-n="1" aria-label="Další">›</button></div></div>
  ${empty?'<div class="empty">Přehledy se plní z odečtů tisků a z data nákupu u cívek. Odečti první tisk nebo doplň datum nákupu.</div>':''}
- <div class="tiles"><div class="tile"><b>${kgs(g)}</b><span class="mut">Spotřeba</span></div><div class="tile"><b>${kc(cost)}</b><span class="mut">Cena spotřebovaného</span></div><div class="tile"><b>${kc(spent)}</b><span class="mut">Nakoupeno (${bought.length} ${bought.length===1?'cívka':bought.length>1&&bought.length<5?'cívky':'cívek'}, ${kgs(kg)})</span></div><div class="tile"><b>${used.length}</b><span class="mut">Odečtů${used.length?', v průměru '+Math.round(g/used.length)+' g':''}</span></div></div>
- <div class="card"><h3>${title}</h3><div class="chart">${bars(items,v=>v>=1000?(v/1000).toLocaleString('cs-CZ')+' kg':Math.round(v)+' g')}</div></div>
+ <div class="tiles"><div class="tile"><b>${kgs(g)}</b><span class="mut">Spotřeba</span></div><div class="tile"><b>${kc(cost)}</b><span class="mut">Cena spotřebovaného</span></div><div class="tile"><b>${kc(spent)}</b><span class="mut">Nakoupeno (${bought.length} ${bought.length===1?'cívka':bought.length>1&&bought.length<5?'cívky':'cívek'}, ${kgs(kg)})</span></div><div class="tile"><b>${dated.length}</b><span class="mut">Odečtů${dated.length?', v průměru '+Math.round(gd/dated.length)+' g':''}</span></div></div>
+ <div class="card"><h3>${title}</h3>${per==='y'&&nod>0?`<div class="mut">Sloupec ? je spotřeba bez data (${kgs(nod)}), spočítaná podle stavu cívek.</div>`:''}<div class="chart">${bars(items,v=>v>=1000?(v/1000).toLocaleString('cs-CZ')+' kg':Math.round(v)+' g')}</div></div>
  <div class="card"><h3>Podle materiálu</h3>${donut(withCol(group(used,u=>u.mat)),v=>kgs(v))}</div>
  <div class="card"><h3>Podle barvy</h3>${donut(group(used,u=>u.name+' ('+u.mat+')',u=>hex(u.color)),v=>kgs(v))}</div>
  <div class="card"><h3>Podle značky</h3>${donut(withCol(group(used,u=>u.brand)),v=>kgs(v))}</div>
  <div class="card"><h3>Zásoba teď podle materiálu</h3>${donut(stock,v=>kgs(v))}</div>
  <div class="card"><h3>Průměrná cena za kg</h3>${pk.length?`<div class="legend">${pk.map(p=>`<div style="grid-template-columns:90px minmax(0,1fr) auto"><span>${esc(p.l)}</span><span class="bar" style="width:${Math.max(4,p.v/pmax*100)}%"></span><span>${kc(p.v)}</span></div>`).join('')}</div>`:'<div class="mut">Doplň ceny u cívek.</div>'}</div>
- ${per==='y'?`<div class="card"><h3>Nákupy po měsících</h3><div class="chart">${bars(buy,v=>v>=1000?Math.round(v/100)/10+' tis.':Math.round(v))}</div><div class="mut">Částky v Kč podle data nákupu.</div></div>`:''}
- <div class="mut">Do přehledu se počítají jen tisky odečtené v aplikaci. Cena spotřebovaného vychází z ceny a hmotnosti cívky. Smazaná cívka z přehledu zmizí i s historií.</div>`}
+ ${per==='y'?`<div class="card"><h3>Nákupy po měsících</h3><div class="chart">${bars(buy,v=>v>=1000?Math.round(v/100)/10+' tis.':Math.round(v))}</div>${(()=>{const inY=spools.filter(s=>s.date&&s.date.startsWith(yr)),no=spools.filter(s=>!s.date),sum=a=>a.reduce((x,s)=>x+s.price,0);return tbl(['Měsíc','Cívek','Utraceno'],MN.map((m,i)=>{const a=inY.filter(s=>s.date.slice(5,7)===String(i+1).padStart(2,'0'));return[m[0].toUpperCase()+m.slice(1),a.length,kc(sum(a))]}).concat(no.length?[['Bez data nákupu',no.length,kc(sum(no))]]:[]),['Celkem za rok',inY.length,kc(sum(inY))])})()}</div>
+ <div class="card"><h3>Podle stavu cívky</h3>${(()=>{const m={};for(const s of spools){const o=m[STAV(s)]=m[STAV(s)]||{n:0,k:0};o.n++;o.k+=s.left}return tbl(['Stav','Cívek','Zbývá kg'],['Nová','Načatá','Dochází','Prázdná'].map(k=>[k,(m[k]||{n:0}).n,((m[k]||{k:0}).k/1000).toLocaleString('cs-CZ',{maximumFractionDigits:2})]),['Celkem',spools.length,(spools.reduce((a,s)=>a+s.left,0)/1000).toLocaleString('cs-CZ',{maximumFractionDigits:2})])})()}</div>
+ <div class="card"><h3>Podle typu</h3>${groupTbl(s=>s.mat,'Typ')}</div>
+ <div class="card"><h3>Podle výrobce</h3>${groupTbl(s=>s.brand||'Bez značky','Výrobce')}</div>`:''}
+ <div class="mut">Měsíční a denní spotřeba vychází z odečtených tisků. Roční spotřeba navíc zahrnuje to, co chybí do plné cívky podle jejího stavu, i když k tomu není datum. Cena spotřebovaného vychází z ceny a hmotnosti cívky. Smazaná cívka z přehledu zmizí i s historií.</div>`}
 function shop(){const L=spools.filter(s=>!s.nobuy&&(s.left<=0||isLow(s))).sort((a,b)=>a.left-b.left),tot=L.reduce((a,s)=>a+s.price,0);
  $('#buy').innerHTML=`<div class="row between"><h2>K dokoupení</h2><span class="mut">${L.length} ks · odhad ${kc(tot)}</span></div>`+(L.length?`<div class="grid">${L.map(s=>`<article class="card sp" style="--c:${hex(s.color)}"><div class="top">${spool(s,48)}<div><h3>${esc(s.name)}</h3><div class="mut">${esc(s.mat)} · ${esc(s.brand||'bez značky')}${s.rating?' · '+'★'.repeat(s.rating):''}</div><div class="low">${s.left<=0?'Prázdná':'Zbývá '+g(s.left)}</div><div class="mut">${s.price>0?esc(s.price)+' Kč'+(s.total>0?' · '+Math.round(s.price/s.total*1000)+' Kč/kg':''):'cena neznámá'}</div></div></div><div class="row">${okUrl(s.url)?`<a class="btn pri" href="${esc(s.url)}" target="_blank" rel="noopener">Otevřít obchod</a>`:'<span class="mut">bez odkazu</span>'}<button data-a="rebuy" data-id="${esc(s.id)}">Koupeno znovu</button><button data-a="nobuy" data-id="${esc(s.id)}">Nekupovat</button></div></article>`).join('')}</div>`:'<div class="empty">Nic nedochází. Cívky pod limitem a prázdné se objeví tady.</div>')}
 $('#buy').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const s=spools.find(x=>x.id===b.dataset.id);if(!s)return;
