@@ -52,7 +52,7 @@ dialog form{display:flex;flex-direction:column;gap:12px}
 .card button.ph{padding:0;border:0;background:none}
 #pv img{max-width:100%;max-height:260px;border-radius:8px;display:block;margin-bottom:8px}
 .empty{border:1px dashed var(--line);border-radius:12px;padding:28px 16px;text-align:center;color:var(--mut)}
-#tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;background:var(--line);padding:3px;border-radius:10px}
+#tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;background:var(--line);padding:3px;border-radius:10px}
 #tabs button{border:0;background:transparent;color:var(--mut);border-radius:8px}
 #tabs button[aria-pressed="true"]{background:var(--card);color:var(--fg)}
 .seg{display:inline-grid;grid-template-columns:1fr 1fr;gap:3px;background:var(--line);padding:3px;border-radius:9px}
@@ -76,10 +76,12 @@ a.btn{text-decoration:none;display:inline-block;font:600 14px 'DM Sans',system-u
 a.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--accfg)}
 .bar{height:8px;border-radius:4px;background:var(--s1)}
 table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}th,td{padding:6px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left;padding-left:0}th{color:var(--mut);font-weight:500}tr.tot td{font-weight:700;border-bottom:0}
+.photo.pt{object-fit:contain;background:#ece8fa;height:170px}
+#cth{margin:0}
 #msg{color:var(--warn);font-weight:600}
 @media(max-width:520px){.filters{grid-template-columns:1fr 1fr}.filters input{grid-column:1/-1}}
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-body{margin:0}[hidden]{display:none!important}#buy[hidden],#rep[hidden],#inv[hidden]{display:none!important}input,select,textarea{font-size:16px}
+body{margin:0}[hidden]{display:none!important}#hist[hidden],#buy[hidden],#rep[hidden],#inv[hidden]{display:none!important}input,select,textarea{font-size:16px}
 body{background-color:var(--bg);background-image:linear-gradient(180deg,color-mix(in srgb,var(--acc) 16%,var(--bg)),transparent 380px);background-repeat:no-repeat}
 h1{background:linear-gradient(90deg,var(--acc),var(--s5),var(--s2));-webkit-background-clip:text;background-clip:text;color:transparent;font-size:36px;font-weight:800;width:fit-content}
 .rainbow{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--s2),var(--s4),var(--s3),var(--s1),var(--s6),var(--s5))}
@@ -105,7 +107,8 @@ dialog{border:2px solid var(--acc)}
  <div class="row between"><h1>Moje filamenty</h1><div class="row"><button id="th" aria-label="Přepnout vzhled"></button><button id="cost">Cena tisku</button><button id="imp">Odečíst tisk ze souboru</button><button id="add" class="pri">Přidat cívku</button></div></div>
  <div class="rainbow"></div>
  <div id="msg" role="status">Připojuji úložiště…</div>
- <div id="tabs"><button data-t="inv" aria-pressed="true">Zásoba</button><button data-t="rep" aria-pressed="false">Přehledy</button><button data-t="buy" aria-pressed="false">Nákup</button></div>
+ <div id="tabs"><button data-t="inv" aria-pressed="true">Zásoba</button><button data-t="rep" aria-pressed="false">Přehledy</button><button data-t="buy" aria-pressed="false">Nákup</button><button data-t="hist" aria-pressed="false">Historie</button></div>
+ <section id="hist" hidden style="display:flex;flex-direction:column;gap:14px"><input id="hq" placeholder="Hledat v historii tisků" aria-label="Hledat v historii"><div class="tiles" id="hs"></div><div class="grid" id="hl"></div></section>
  <section id="buy" hidden style="display:flex;flex-direction:column;gap:14px"></section>
  <section id="rep" hidden style="display:flex;flex-direction:column;gap:16px"></section>
  <div id="inv" style="display:flex;flex-direction:column;gap:18px">
@@ -124,7 +127,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const hex=c=>/^#[0-9a-f]{6}$/i.test(c)?c:'#888888';
 const MATS=['PLA','PLA+','PLA Matte','PLA Silk','PETG','ABS','ASA','TPU','PA','PC','PLA-CF','PETG-CF','PA-CF','Podpory','Jiný'];
 const LOCS=['Sklad','AMS 1','AMS 2','AMS 3','AMS 4','Externí cívka','Sušička'];
-let col=null,dl=null,spools=[],ready=false,selMode=false,shown=[];const picked=new Set();
+let prints={},col=null,dl=null,spools=[],ready=false,selMode=false,shown=[];const picked=new Set();
 const ppk=s=>s.total>0?s.price/s.total:0;
 const SORTS={mat:(a,b)=>a.mat.localeCompare(b.mat)||a.name.localeCompare(b.name,'cs'),name:(a,b)=>a.name.localeCompare(b.name,'cs'),left:(a,b)=>a.left-b.left,date:(a,b)=>(b.date||'').localeCompare(a.date||''),ppk:(a,b)=>ppk(b)-ppk(a),rating:(a,b)=>b.rating-a.rating||SORTS.mat(a,b)};
 const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:0};
@@ -169,58 +172,94 @@ function edit(s,isNew,after){s=s||{name:'',brand:'Bambu Lab',mat:'PLA',color:'#0
 const deducted=(s,grams,title)=>({...s,left:Math.max(0,Math.round((s.left-grams)*10)/10),log:[...(s.log||[]),{d:new Date().toLocaleDateString('cs-CZ'),i:today(),g:grams,t:title}].slice(-400)});
 function weigh(s){open(`<h2>Zvážit: ${esc(s.name)}</h2><div class="mut">Zvaž cívku i s filamentem. Aplikace odečte prázdnou cívku a dopočítá zbytek. Výchozí 250 g je odhad, zvaž si jednu prázdnou cívku a hodnotu uprav.</div><label>Hmotnost zvážené cívky (g)<input id="wg" inputmode="decimal" required></label><label>Prázdná cívka (g)<input id="wt" inputmode="decimal" value="${esc(s.tare??250)}"></label><div id="wr" class="g"></div>`,async()=>{const gross=num($('#wg').value),tare=num($('#wt').value),left=Math.round((gross-tare)*10)/10;if(gross<=0)fail('Zadej hmotnost.');if(left<0)fail('Zvážená hmotnost je menší než prázdná cívka.');if(left>s.total*1.1)fail('Vychází víc než plná náplň. Zkontroluj hmotnost.');const cur=spools.find(x=>x.id===s.id);if(!cur)fail('Cívka už neexistuje.');await save({...cur,left,tare})});const upd=()=>{const l=num($('#wg').value)-num($('#wt').value);$('#wr').textContent=$('#wg').value&&l>=0?'Zbývá '+g(l):''};$('#wg').oninput=$('#wt').oninput=upd}
 function use(s){open(`<h2>Odečíst: ${esc(s.name)}</h2><label>Spotřeba (g)<input id="u" inputmode="decimal" required></label><label>Co se tisklo<input id="ut"></label>`,async()=>{const n=num($('#u').value);if(n<=0)fail('Zadej počet gramů.');const cur=spools.find(x=>x.id===s.id);if(!cur)fail('Cívka už neexistuje.');await save(deducted(cur,n,$('#ut').value.trim()))})}
-async function zipRead(file,match){const b=new Uint8Array(await file.arrayBuffer()),d=new DataView(b.buffer);let e=b.length-22;while(e>=0&&d.getUint32(e,true)!==0x06054b50)e--;if(e<0)fail('Tohle není soubor 3MF.');const out=[];
+async function zipRead(file,match,bin){const b=new Uint8Array(await file.arrayBuffer()),d=new DataView(b.buffer);let e=b.length-22;while(e>=0&&d.getUint32(e,true)!==0x06054b50)e--;if(e<0)fail('Tohle není soubor 3MF.');const out=[];
  let p=d.getUint32(e+16,true);for(let i=0,n=d.getUint16(e+10,true);i<n;i++){const meth=d.getUint16(p+10,true),size=d.getUint32(p+20,true),nl=d.getUint16(p+28,true),off=d.getUint32(p+42,true),name=new TextDecoder().decode(b.subarray(p+46,p+46+nl));
-  if(match(name)){const st=off+30+d.getUint16(off+26,true)+d.getUint16(off+28,true),raw=b.subarray(st,st+size);out.push({name,text:meth===0?new TextDecoder().decode(raw):await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()})}
+  if(match(name)){const st=off+30+d.getUint16(off+26,true)+d.getUint16(off+28,true),raw=b.subarray(st,st+size),dat=meth===0?raw:new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());out.push(bin?{name,bytes:dat}:{name,text:new TextDecoder().decode(dat)})}
   p+=46+nl+d.getUint16(p+30,true)+d.getUint16(p+32,true)}
  return out}
 async function unzip(file){const r=await zipRead(file,n=>n==='Metadata/slice_info.config');if(!r.length)fail('V souboru chybí údaje o spotřebě. Vyexportuj naslicovaný soubor (.gcode.3mf).');return r[0].text}
 function plates(xml){return [...new DOMParser().parseFromString(xml,'text/xml').querySelectorAll('plate')].map((p,i)=>({n:p.querySelector('metadata[key="index"]')?.getAttribute('value')||i+1,f:[...p.querySelectorAll('filament')].map(f=>({type:f.getAttribute('type')||'',color:(f.getAttribute('color')||'').slice(0,7),g:num(f.getAttribute('used_g'))})).filter(f=>f.g>0),t:num(p.querySelector('metadata[key="prediction"]')?.getAttribute('value'))})).filter(p=>p.f.length)}
 const dist=(a,b)=>[1,3,5].reduce((s,i)=>s+(parseInt(hex(a).substr(i,2),16)-parseInt(hex(b).substr(i,2),16))**2,0);
 function guess(f){const score=s=>(s.mat.startsWith(f.type)?0:1e6)+dist(s.color,f.color)+(/^AMS|Ext/.test(s.loc)?0:500);return spools.filter(s=>s.left>0).sort((a,b)=>score(a)-score(b)).find(s=>s.mat.startsWith(f.type))?.id||''}
-/* ---------- cena tisku ---------- */
+/* ---------- cena tisku a historie ---------- */
 const DENS=m=>/PETG/i.test(m)?1.27:/ABS/i.test(m)?1.04:/ASA/i.test(m)?1.07:/TPU/i.test(m)?1.21:/^PA/i.test(m)?1.14:/^PC/i.test(m)?1.2:1.24;
 const tri=(a,b,c)=>a[0]*(b[1]*c[2]-b[2]*c[1])-a[1]*(b[0]*c[2]-b[2]*c[0])+a[2]*(b[0]*c[1]-b[1]*c[0]);
-async function stlVol(file){const buf=await file.arrayBuffer(),dv=new DataView(buf),n=dv.byteLength>=84?dv.getUint32(80,true):0;let v=0;
- if(n>0&&dv.byteLength===84+50*n){for(let i=0;i<n;i++){const o=84+i*50+12,f=k=>dv.getFloat32(o+k*4,true);v+=tri([f(0),f(1),f(2)],[f(3),f(4),f(5)],[f(6),f(7),f(8)])}}
- else{const t=new TextDecoder().decode(buf),re=/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g,P=[];let m;while((m=re.exec(t)))P.push([+m[1],+m[2],+m[3]]);if(P.length<3)fail('STL se nepodařilo přečíst.');for(let i=0;i+2<P.length;i+=3)v+=tri(P[i],P[i+1],P[i+2])}
- return Math.abs(v)/6/1000}
-function modelVol(xml){const doc=new DOMParser().parseFromString(xml,'text/xml'),u={micron:.001,millimeter:1,centimeter:10,inch:25.4,foot:304.8,meter:1000}[doc.documentElement.getAttribute('unit')||'millimeter']||1;let v=0;
- for(const m of doc.getElementsByTagName('mesh')){const V=[...m.getElementsByTagName('vertex')].map(x=>[+x.getAttribute('x'),+x.getAttribute('y'),+x.getAttribute('z')]);let t=0;for(const T of m.getElementsByTagName('triangle')){const a=V[+T.getAttribute('v1')],b=V[+T.getAttribute('v2')],c=V[+T.getAttribute('v3')];if(a&&b&&c)t+=tri(a,b,c)}v+=Math.abs(t)/6*u**3}
- return v/1000}
+const triVol=T=>{let v=0;for(let i=0;i+8<T.length;i+=9)v+=tri([T[i],T[i+1],T[i+2]],[T[i+3],T[i+4],T[i+5]],[T[i+6],T[i+7],T[i+8]]);return Math.abs(v)/6/1000};
+async function stlTris(file){const buf=await file.arrayBuffer(),dv=new DataView(buf),n=dv.byteLength>=84?dv.getUint32(80,true):0;
+ if(n>0&&dv.byteLength===84+50*n){const T=new Float32Array(n*9);for(let i=0;i<n;i++)for(let k=0;k<9;k++)T[i*9+k]=dv.getFloat32(84+i*50+12+k*4,true);return T}
+ const t=new TextDecoder().decode(buf),re=/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g,P=[];let m;while((m=re.exec(t)))P.push(+m[1],+m[2],+m[3]);if(P.length<9)fail('STL se nepodařilo přečíst.');return Float32Array.from(P.slice(0,P.length-P.length%9))}
+function modelTris(xml){const doc=new DOMParser().parseFromString(xml,'text/xml'),u={micron:.001,millimeter:1,centimeter:10,inch:25.4,foot:304.8,meter:1000}[doc.documentElement.getAttribute('unit')||'millimeter']||1,parts=[];let v=0,n=0;
+ for(const m of doc.getElementsByTagName('mesh')){const V=[...m.getElementsByTagName('vertex')].map(x=>[+x.getAttribute('x')*u,+x.getAttribute('y')*u,+x.getAttribute('z')*u]),T=[];for(const q of m.getElementsByTagName('triangle')){const a=V[+q.getAttribute('v1')],b=V[+q.getAttribute('v2')],c=V[+q.getAttribute('v3')];if(a&&b&&c)T.push(...a,...b,...c)}const F=Float32Array.from(T);v+=triVol(F);n+=F.length;parts.push(F)}
+ const out=new Float32Array(n);let o=0;for(const p of parts){out.set(p,o);o+=p.length}return{T:out,v}}
+const join=a=>{const o=new Float32Array(a.reduce((x,y)=>x+y.length,0));let k=0;for(const y of a){o.set(y,k);k+=y.length}return o};
+function jpeg(c){let q=.85,out;do{out=c.toDataURL('image/jpeg',q);q-=.1}while(out.length>60000&&q>.3);return out}
+async function thumbFrom(blob){const bm=await createImageBitmap(blob),k=Math.min(1,360/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(bm.width*k));c.height=Math.max(1,Math.round(bm.height*k));const x=c.getContext('2d');x.fillStyle='#ece8fa';x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0,c.width,c.height);return jpeg(c)}
+function renderThumb(T){const N=T.length/9;if(!N)return'';const st=Math.max(1,Math.ceil(N/50000)),yaw=.7,el=.55,cy=Math.cos(yaw),sy=Math.sin(yaw),ce=Math.cos(el),se=Math.sin(el);
+ const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];for(let i=0;i<T.length;i+=3)for(let k=0;k<3;k++){const x=T[i+k];if(x<mn[k])mn[k]=x;if(x>mx[k])mx[k]=x}
+ const c=mn.map((m,k)=>(m+mx[k])/2),pr=(x,y,z)=>{x-=c[0];y-=c[1];z-=c[2];const x1=x*cy-y*sy,y1=x*sy+y*cy;return[x1,y1*se+z*ce,y1*ce-z*se]};
+ const L=[-.35,.55,-.75],ln=Math.hypot(...L),tris=[];let x0=1e30,x1=-1e30,y0=1e30,y1=-1e30;
+ for(let t=0;t<N;t+=st){const o=t*9,a=pr(T[o],T[o+1],T[o+2]),b=pr(T[o+3],T[o+4],T[o+5]),d=pr(T[o+6],T[o+7],T[o+8]),ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=d[0]-a[0],vy=d[1]-a[1],vz=d[2]-a[2];
+  let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;if(nz>0){nx=-nx;ny=-ny;nz=-nz}
+  tris.push({a,b,d,z:(a[2]+b[2]+d[2])/3,sh:.38+.62*Math.max(0,(nx*L[0]+ny*L[1]+nz*L[2])/ln)});
+  for(const p of[a,b,d]){if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1]}}
+ tris.sort((p,q)=>q.z-p.z);const W=340,k=(W-34)/Math.max(x1-x0,y1-y0,1e-6),cx=(x0+x1)/2,cyy=(y0+y1)/2,cv=document.createElement('canvas');cv.width=cv.height=W;const g2=cv.getContext('2d');g2.fillStyle='#ece8fa';g2.fillRect(0,0,W,W);g2.lineWidth=.6;g2.lineJoin='round';
+ for(const t of tris){const col=`rgb(${Math.round(124*t.sh)},${Math.round(77*t.sh)},${Math.round(240*t.sh)})`;g2.fillStyle=g2.strokeStyle=col;g2.beginPath();g2.moveTo((t.a[0]-cx)*k+W/2,W/2-(t.a[1]-cyy)*k);g2.lineTo((t.b[0]-cx)*k+W/2,W/2-(t.b[1]-cyy)*k);g2.lineTo((t.d[0]-cx)*k+W/2,W/2-(t.d[1]-cyy)*k);g2.closePath();g2.fill();g2.stroke()}
+ return jpeg(cv)}
 const pt=v=>{v=String(v).trim().replace(',','.');const m=v.match(/^(\d+):(\d{1,2})$/);if(m)return +m[1]+ +m[2]/60;const n=parseFloat(v);return isFinite(n)?n:0};
 const hm=h=>{const m=Math.round(h*60);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
-function costDlg(){const act=spools.filter(x=>x.left>0).sort(SORTS.mat);
+const r2=x=>Math.round(x*100)/100;
+function costDlg(pre){const act=spools.filter(x=>x.left>0).sort(SORTS.mat);
  if(!act.length){open('<h2>Cena tisku</h2><div class="mut">Nejdřív přidej aspoň jednu cívku s cenou, materiál se počítá z její ceny.</div>',async()=>{});$('#ok').hidden=true;return}
  let cfg={kwh:5.5,w:150,wear:3,waste:8,margin:0,fill:40,spd:15};try{Object.assign(cfg,JSON.parse(localStorage.getItem('filamenty-cost')||'{}'))}catch{}
- const def=(act.find(x=>/^PLA/.test(x.mat))||act[0]).id;let lines=[{g:0,sid:def}],title='Tisk',vol=0;
+ const def=(act.find(x=>/^PLA/.test(x.mat))||act[0]).id;let lines=[{g:0,sid:def}],thumb='';
  const opt=sid=>act.map(x=>`<option value="${esc(x.id)}" ${x.id===sid?'selected':''}>${esc(x.mat+' · '+x.name+' · '+g(x.left)+(x.price>0&&x.total>0?' · '+Math.round(x.price/x.total*1000)+' Kč/kg':''))}</option>`).join('');
  const f=(l,id,v,x='')=>`<label>${l}<input id="${id}" value="${esc(v)}" inputmode="decimal" ${x}></label>`;
- open(`<h2>Cena tisku</h2><label>Model (.stl, .3mf nebo naslicovaný .gcode.3mf)<input type="file" id="cf" accept=".stl,.3mf"></label><div id="cn" class="mut">Bez souboru zadej gramy a čas ručně.</div><div id="cl" style="display:flex;flex-direction:column;gap:8px"></div><button type="button" id="cadd">Přidat další materiál</button><div class="two">${f('Čas tisku (h nebo h:mm)','ct2','')}${f('Počet kusů','cq','1')}</div><details><summary>Nastavení výpočtu</summary><div class="two" style="margin-top:8px">${f('Elektřina (Kč/kWh)','ck',cfg.kwh)}${f('Příkon tiskárny (W)','cw',cfg.w)}${f('Opotřebení (Kč/h)','cu',cfg.wear)}${f('Odpad a očista (%)','cs',cfg.waste)}${f('Přirážka (%)','cm',cfg.margin)}${f('Zaplnění modelu (%)','cz',cfg.fill)}${f('Rychlost (g/h)','cv',cfg.spd)}</div><div class="mut">Zaplnění a rychlost se používají jen pro odhad z STL nebo 3MF bez slicování. U naslicovaného souboru jsou gramy i čas přesné.</div></details><div id="cres"></div>`,async()=>{
-  const q=Math.max(1,Math.round(num($('#cq').value))||1),use=lines.filter(l=>l.g>0);if(!use.length)fail('Zadej gramy aspoň u jednoho materiálu.');
-  for(const l of use){const cur=spools.find(x=>x.id===l.sid);if(!cur)fail('Cívka už neexistuje.');if(l.g*q>cur.left+0.5)fail('Na cívce '+cur.name+' zbývá málo ('+g(cur.left)+').');}
-  for(const l of use)await save(deducted(spools.find(x=>x.id===l.sid),Math.round(l.g*q*10)/10,title))});
- $('#ok').textContent='Odečíst z cívek';
+ open(`<h2>Cena tisku</h2><label>Naslicovaný model (.gcode.3mf z Bambu Studia)<input type="file" id="cf" accept=".stl,.3mf"></label><div id="cn" class="mut">Vyber soubor, gramy i čas se vyplní samy. Funguje i STL nebo 3MF bez slicování (hrubý odhad).</div><label>Název tisku<input id="cnm" value="Tisk"></label><img id="cth" class="photo pt" alt="Náhled modelu" hidden><label>Vlastní obrázek (nepovinné)<input type="file" id="cim" accept="image/*"></label><div id="cl" style="display:flex;flex-direction:column;gap:8px"></div><button type="button" id="cadd">Přidat další materiál</button><div class="two">${f('Čas tisku (h nebo h:mm)','ct2','')}${f('Počet kusů','cq','1')}</div><label>Datum tisku<input type="date" id="cd" value="${today()}"></label><details><summary>Nastavení výpočtu</summary><div class="two" style="margin-top:8px">${f('Elektřina (Kč/kWh)','ck',cfg.kwh)}${f('Příkon tiskárny (W)','cw',cfg.w)}${f('Opotřebení (Kč/h)','cu',cfg.wear)}${f('Odpad a očista (%)','cs',cfg.waste)}${f('Přirážka (%)','cm',cfg.margin)}${f('Zaplnění modelu (%)','cz',cfg.fill)}${f('Rychlost (g/h)','cv',cfg.spd)}</div><div class="mut">Zaplnění a rychlost se používají jen pro odhad z STL nebo 3MF bez slicování. U naslicovaného souboru jsou gramy i čas přesné.</div></details><div id="cres"></div><label class="chk"><input type="checkbox" id="cdd" checked> Odečíst gramy z cívek</label>`,async()=>{
+  const c=comp();if(!c.gs)fail('Zadej gramy aspoň u jednoho materiálu.');const deduct=$('#cdd').checked,need={};
+  if(deduct){for(const x of c.rows){need[x.sid]=(need[x.sid]||0)+x.g*c.q}for(const [sid,gg] of Object.entries(need)){const cur=spools.find(x=>x.id===sid);if(!cur)fail('Cívka už neexistuje.');if(gg>cur.left+0.5)fail('Na cívce '+cur.name+' zbývá málo ('+g(cur.left)+').')}}
+  const name=$('#cnm').value.trim()||'Tisk';
+  if(deduct)for(const [sid,gg] of Object.entries(need))await save(deducted(spools.find(x=>x.id===sid),Math.round(gg*10)/10,name));
+  await putP(newId(),{name,date:$('#cd').value||today(),q:c.q,h:c.h,lines:c.rows,mat:r2(c.base),waste:r2(c.waste),en:r2(c.en),wear:r2(c.we),margin:r2(c.one-c.sub),one:r2(c.one),note:'',thumb});status('Tisk je uložený v historii.')});
+ $('#ok').textContent='Potvrdit tisk';
  const draw=()=>{$('#cl').innerHTML=lines.map((l,i)=>`<div class="two"><label>Materiál ${lines.length>1?i+1:''}<select data-i="${i}">${opt(l.sid)}</select></label><label>Gramy za kus<input data-g="${i}" inputmode="decimal" value="${l.g?esc(Math.round(l.g*10)/10):''}"></label></div>`).join('')};
- const calc=()=>{const v=id=>num($('#'+id).value),q=Math.max(1,Math.round(v('cq'))||1),h=pt($('#ct2').value);
+ const comp=()=>{const v=id=>num($('#'+id).value),q=Math.max(1,Math.round(v('cq'))||1),h=pt($('#ct2').value);
   cfg={kwh:v('ck'),w:v('cw'),wear:v('cu'),waste:v('cs'),margin:v('cm'),fill:v('cz')||40,spd:v('cv')||15};try{localStorage.setItem('filamenty-cost',JSON.stringify(cfg))}catch{}
-  let missing=false;const mat=lines.reduce((a,l)=>{const sp=spools.find(x=>x.id===l.sid);if(!sp||!(sp.price>0&&sp.total>0)){if(l.g>0)missing=true;return a}return a+l.g*(1+cfg.waste/100)*sp.price/sp.total},0),en=h*cfg.w/1000*cfg.kwh,we=h*cfg.wear,sub=mat+en+we,one=sub*(1+cfg.margin/100),gs=lines.reduce((a,l)=>a+l.g,0);
-  $('#cres').innerHTML=gs>0?`<div class="card"><div class="mut">Cena za kus</div><div class="g" style="font-size:34px">${kc(one)}</div>${q>1?`<div>Za ${q} ks: <b>${kc(one*q)}</b></div>`:''}${tbl(['Položka','Kč'],[['Materiál ('+Math.round(gs*(1+cfg.waste/100))+' g)',Math.round(mat)],['Elektřina ('+hm(h)+' h)',Math.round(en*10)/10],['Opotřebení tiskárny',Math.round(we*10)/10],['Přirážka '+cfg.margin+' %',Math.round((one-sub)*10)/10]])}${missing?'<div class="low">U vybrané cívky chybí cena, materiál se nepočítá.</div>':''}</div>`:'<div class="mut">Vyber model nebo zadej gramy a uvidíš cenu.</div>'};
+  let missing=false;const rows=lines.filter(l=>l.g>0).map(l=>{const sp=spools.find(x=>x.id===l.sid),ppg=sp&&sp.price>0&&sp.total>0?sp.price/sp.total:0;if(!ppg)missing=true;return{sid:l.sid,name:sp?sp.name:'?',mat:sp?sp.mat:'',color:sp?hex(sp.color):'#888888',g:Math.round(l.g*10)/10,cost:r2(l.g*ppg)}});
+  const base=rows.reduce((a,x)=>a+x.cost,0),waste=base*cfg.waste/100,en=h*cfg.w/1000*cfg.kwh,we=h*cfg.wear,sub=base+waste+en+we,one=sub*(1+cfg.margin/100);return{q,h,rows,base,waste,en,we,sub,one,gs:rows.reduce((a,x)=>a+x.g,0),missing}};
+ const calc=()=>{const c=comp();$('#cres').innerHTML=c.gs>0?`<div class="card"><div class="mut">Cena za kus</div><div class="g" style="font-size:34px">${kc(c.one)}</div>${c.q>1?`<div>Za ${c.q} ks: <b>${kc(c.one*c.q)}</b></div>`:''}${tbl(['Položka','Kč'],[...c.rows.map(x=>[x.mat+' · '+x.name+' ('+x.g+' g)',x.cost]),['Odpad a očista '+cfg.waste+' %',r2(c.waste)],['Elektřina ('+hm(c.h)+' h)',r2(c.en)],['Opotřebení tiskárny',r2(c.we)],['Přirážka '+cfg.margin+' %',r2(c.one-c.sub)]])}${c.missing?'<div class="low">U vybrané cívky chybí cena, materiál se nepočítá.</div>':''}</div>`:'<div class="mut">Vyber model nebo zadej gramy a uvidíš cenu.</div>'};
+ const showThumb=()=>{$('#cth').hidden=!thumb;if(thumb)$('#cth').src=thumb};
  const setLines=(L,t,note)=>{lines=L;if(t>0)$('#ct2').value=hm(t);$('#cn').textContent=note;draw();calc()};
  draw();calc();
  $('#cl').addEventListener('input',e=>{const i=e.target.dataset.g;if(i!==undefined){lines[+i].g=num(e.target.value);calc()}});
  $('#cl').addEventListener('change',e=>{const i=e.target.dataset.i;if(i!==undefined){lines[+i].sid=e.target.value;calc()}});
  $('#cadd').onclick=()=>{lines.push({g:0,sid:def});draw();calc()};
  for(const id of ['ct2','cq','ck','cw','cu','cs','cm','cz','cv'])$('#'+id).oninput=calc;
- $('#cf').onchange=async e=>{const file=e.target.files[0];if(!file)return;$('#err').textContent='';title=file.name.replace(/(\.gcode)?\.(3mf|stl)$/i,'');
-  try{let est=0,sl=null;
-   if(/\.stl$/i.test(file.name))est=await stlVol(file);
+ $('#cim').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{thumb=await thumbFrom(file);showThumb()}catch{$('#err').textContent='Obrázek se nepodařilo načíst.'}};
+ $('#cf').onchange=async e=>{const file=e.target.files[0];if(!file)return;$('#err').textContent='';$('#cnm').value=file.name.replace(/(\.gcode)?\.(3mf|stl)$/i,'');
+  try{let T=null,vol=0,sl=null;thumb='';
+   if(/\.stl$/i.test(file.name)){T=await stlTris(file);vol=triVol(T)}
    else{const si=await zipRead(file,n=>n==='Metadata/slice_info.config');if(si.length)sl=plates(si[0].text);
-    if(!sl||!sl.length){sl=null;const ms=await zipRead(file,n=>/\.model$/i.test(n));est=ms.reduce((a,m)=>a+modelVol(m.text),0)}}
+    const png=(await zipRead(file,n=>/^Metadata\/(plate_\d+|thumbnail)\.png$/i.test(n),true)).sort((p,q)=>p.name.localeCompare(q.name))[0];
+    if(png){try{thumb=await thumbFrom(new Blob([png.bytes],{type:'image/png'}))}catch{}}
+    if(!sl||!sl.length){sl=null;const ms=(await zipRead(file,n=>/\.model$/i.test(n))).map(m=>modelTris(m.text));vol=ms.reduce((a,m)=>a+m.v,0);T=join(ms.map(m=>m.T))}}
+   if(!thumb&&T){try{thumb=renderThumb(T)}catch{}}showThumb();
    if(sl&&sl.length){const L=sl.flatMap(p=>p.f).map(x=>({g:x.g,sid:guess(x)||def})),t=sl.reduce((a,p)=>a+p.t,0)/3600;setLines(L,t,'Z naslicovaného souboru'+(sl.length>1?' ('+sl.length+' desek sečteno)':'')+': přesné gramy a čas.')}
-   else{if(!(est>0))fail('V souboru jsem nenašel žádný objem. Zkus STL nebo naslicovaný soubor.');const sp=spools.find(x=>x.id===def),gr=est*DENS(sp.mat)*cfg.fill/100;setLines([{g:gr,sid:def}],gr/(cfg.spd||15),'Odhad z objemu '+est.toLocaleString('cs-CZ',{maximumFractionDigits:1})+' cm³ při zaplnění '+cfg.fill+' %. Je to hrubý odhad (±30 %), přesněji z naslicovaného souboru.')}
-  }catch(x){$('#err').textContent=x.user||'Soubor se nepodařilo přečíst.'}}}
-$('#cost').onclick=costDlg;
+   else{if(!(vol>0))fail('V souboru jsem nenašel žádný objem. Zkus STL nebo naslicovaný soubor.');const sp=spools.find(x=>x.id===def),gr=vol*DENS(sp.mat)*cfg.fill/100;setLines([{g:gr,sid:def}],gr/(cfg.spd||15),'Odhad z objemu '+vol.toLocaleString('cs-CZ',{maximumFractionDigits:1})+' cm³ při zaplnění '+cfg.fill+' %. Je to hrubý odhad (±30 %), přesněji z naslicovaného souboru.')}
+  }catch(x){$('#err').textContent=x.user||'Soubor se nepodařilo přečíst.'}};
+ if(pre){thumb=pre.thumb||'';$('#cnm').value=pre.name;$('#cq').value=pre.q;setLines(pre.lines.map(l=>({g:l.g,sid:act.some(x=>x.id===l.sid)?l.sid:def})),pre.h,'Podle dřívějšího tisku.');showThumb()}}
+$('#cost').onclick=()=>costDlg();
+/* ---------- historie tisků ---------- */
+function renderHist(){if(tab!=='hist')return;const qs=$('#hq').value.toLowerCase(),L=Object.entries(prints).filter(([,p])=>!p.deleted).map(([id,p])=>({...p,id})).sort((a,b)=>b.date.localeCompare(a.date)||b.updated-a.updated),
+ V=L.filter(p=>[p.name,p.note,...p.lines.map(l=>l.name+' '+l.mat)].join(' ').toLowerCase().includes(qs)),gt=L.reduce((a,p)=>a+p.lines.reduce((x,l)=>x+l.g,0)*p.q,0);
+ $('#hs').innerHTML=[['Tisků',L.length],['Spotřeba',kgs(gt)],['Náklady',kc(L.reduce((a,p)=>a+p.one*p.q,0))]].map(([k,v])=>`<div class="tile"><b>${esc(v)}</b><span class="mut">${k}</span></div>`).join('');
+ $('#hl').innerHTML=V.length?V.map(p=>{const gs=p.lines.reduce((a,l)=>a+l.g,0);return `<article class="card sp" style="--c:${esc(p.lines[0]?hex(p.lines[0].color):'#888888')}">${okPhoto(p.thumb)?`<button class="ph" data-a="pz" data-id="${esc(p.id)}" aria-label="Zvětšit náhled"><img class="photo pt" src="${p.thumb}" alt="Náhled ${esc(p.name)}"></button>`:''}<h3>${esc(p.name)}</h3><div class="mut">${esc(czDate(p.date))}${p.h>0?' · '+hm(p.h)+' h':''}${p.q>1?' · '+p.q+' ks':''}</div><div><span class="g">${kc(p.one)}</span> <span class="mut">za kus${p.q>1?', celkem '+kc(p.one*p.q):''}</span></div><div class="legend">${p.lines.map(l=>`<div><i style="background:${hex(l.color)}"></i><span>${esc(l.mat+' · '+l.name)}</span><span>${esc(l.g)} g · ${esc(Math.round(l.cost))} Kč</span></div>`).join('')}</div><div class="mut">Filament celkem ${esc(Math.round(gs*p.q))} g · materiál ${kc(p.mat+p.waste)} · elektřina ${kc(p.en)} · tiskárna ${kc(p.wear)}${p.margin?' · přirážka '+kc(p.margin):''}</div>${p.note?`<div class="mut">${esc(p.note)}</div>`:''}<div class="row"><button data-a="prep" data-id="${esc(p.id)}">Tisknout znovu</button><button data-a="pedit" data-id="${esc(p.id)}">Upravit</button></div></article>`}).join(''):`<div class="empty" style="grid-column:1/-1">${L.length?'Hledání nic nenašlo.':'Historie je prázdná. V okně Cena tisku potvrď první tisk.'}</div>`}
+function editPrint(p){open(`<h2>Úprava tisku</h2><label>Název<input id="pn" value="${esc(p.name)}"></label><div class="two"><label>Datum tisku<input type="date" id="pd" value="${esc(p.date)}"></label><label>Počet kusů<input id="pq" inputmode="numeric" value="${esc(p.q)}"></label></div><label>Poznámka<input id="pm" value="${esc(p.note)}" placeholder="např. dárek, vadný tisk, nastavení"></label><div id="pv2"></div><label>Obrázek výtisku (nahradí náhled)<input type="file" id="pi" accept="image/*"></label><button type="button" class="danger" id="pdl">Smazat z historie</button><div class="mut">Smazání z historie nevrací filament na cívky.</div>`,async()=>{const dt=$('#pd').value;if(!/^\d{4}-\d\d-\d\d$/.test(dt))fail('Zadej datum.');await putP(p.id,{...p,name:$('#pn').value.trim()||'Tisk',date:dt,q:Math.max(1,Math.round(num($('#pq').value))||1),note:$('#pm').value.trim(),thumb})});
+ let thumb=p.thumb||'';const show=()=>{$('#pv2').innerHTML=thumb?`<img src="${thumb}" alt="Náhled" style="max-width:100%;max-height:220px;border-radius:8px">`:''};show();
+ $('#pi').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{thumb=await thumbFrom(f);show()}catch{$('#err').textContent='Obrázek se nepodařilo načíst.'}};
+ const d=$('#pdl');d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure=1;d.textContent='Opravdu smazat? Klepni znovu';return}try{await putP(p.id,{...p,deleted:true,thumb:''});$('#dlg').close()}catch{$('#err').textContent='Smazání se nepovedlo.'}}}
+$('#hl').onclick=e=>{const b=e.target.closest('button');if(!b)return;const p=prints[b.dataset.id];if(!p)return;const q={...p,id:b.dataset.id};
+ if(b.dataset.a==='pz')view({name:p.name,photo:p.thumb});else if(b.dataset.a==='pedit')editPrint(q);else if(b.dataset.a==='prep')costDlg(q)};
+$('#hq').oninput=renderHist;
 function importDlg(){let rows=[],title='';
  open(`<h2>Odečíst tisk ze souboru</h2><div class="mut">V Bambu Studiu po naslicování zvol Export plate sliced file a vyber vzniklý .gcode.3mf. Odečítá se plánovaná spotřeba, takže zrušený tisk uprav ručně.</div><input type="file" id="file" accept=".3mf" aria-label="Soubor 3MF"><div id="res" style="display:flex;flex-direction:column;gap:10px"></div>`,async()=>{
   if(!rows.length)fail('Nejdřív vyber soubor.');const upd=new Map();
@@ -292,10 +331,10 @@ function shop(){const L=spools.filter(s=>!s.nobuy&&(s.left<=0||isLow(s))).sort((
 $('#buy').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const s=spools.find(x=>x.id===b.dataset.id);if(!s)return;
  if(b.dataset.a==='nobuy'){try{await save({...s,nobuy:true})}catch{status('Uložení se nepovedlo.')}}
  else edit({...s,id:null,left:s.total,loc:'Sklad',date:today(),emptied:'',nobuy:false,log:[]},true,async()=>{const cur=spools.find(x=>x.id===s.id);if(cur)await save({...cur,nobuy:true})})};
-function setTab(t){tab=t;$('#inv').hidden=t!=='inv';$('#rep').hidden=t!=='rep';$('#buy').hidden=t!=='buy';if(t==='buy')shop();document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));if(t==='rep')report()}
+function setTab(t){tab=t;$('#inv').hidden=t!=='inv';$('#rep').hidden=t!=='rep';$('#buy').hidden=t!=='buy';$('#hist').hidden=t!=='hist';if(t==='hist')renderHist();if(t==='buy')shop();document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));if(t==='rep')report()}
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.t)};
 $('#rep').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.p){per=b.dataset.p}else if(b.dataset.n){const d=+b.dataset.n;if(per==='y')ry+=d;else{rm+=d;if(rm<1){rm=12;ry--}if(rm>12){rm=1;ry++}}}report()};
-const _render=render;render=function(){_render();if(tab==='rep')report();if(tab==='buy')shop()};
+const _render=render;render=function(){_render();if(tab==='rep')report();if(tab==='buy')shop();if(tab==='hist')renderHist()};
 function updBulk(){$('#bulk').hidden=!selMode;$('#bn').textContent='Vybráno: '+picked.size;$('#sel').textContent=selMode?'Hotovo':'Vybrat více'}
 $('#sel').onclick=()=>{selMode=!selMode;if(!selMode)picked.clear();render();updBulk()};
 $('#so').onchange=render;
@@ -319,6 +358,9 @@ try{auth=JSON.parse(localStorage.getItem(AKEY))}catch{}
 const newId=()=>'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const req=q=>new Promise((res,rej)=>{q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});
 const persist=()=>new Promise((res,rej)=>{const t=idb.transaction('kv','readwrite');t.objectStore('kv').put(recs,'recs');t.oncomplete=res;t.onerror=t.onabort=()=>rej(t.error)});
+const persistP=()=>new Promise((res,rej)=>{const t=idb.transaction('kv','readwrite');t.objectStore('kv').put(prints,'prints');t.oncomplete=res;t.onerror=t.onabort=()=>rej(t.error)});
+const normP=x=>({name:String(x.name||'Tisk'),date:/^\d{4}-\d\d-\d\d$/.test(x.date||'')?x.date:today(),q:Math.max(1,Math.round(num(x.q))||1),h:num(x.h),lines:Object.values(x.lines||{}).map(l=>({sid:String(l.sid||''),name:String(l.name||''),mat:String(l.mat||''),color:hex(l.color),g:num(l.g),cost:num(l.cost)})),mat:num(x.mat),waste:num(x.waste),en:num(x.en),wear:num(x.wear),margin:num(x.margin),one:num(x.one),note:String(x.note||''),thumb:okPhoto(x.thumb)?x.thumb:'',ph:String(x.ph||'').replace(/[^a-z0-9]/gi,''),updated:+x.updated||0,deleted:!!x.deleted});
+async function putP(id,v){const old=prints[id];v=normP(v);v.updated=Math.max(Date.now(),(old?.updated||0)+1);v.ph=!v.thumb?'':old&&old.thumb===v.thumb&&old.ph?old.ph:newId();prints[id]=v;try{await persistP()}catch(e){if(old)prints[id]=old;else delete prints[id];throw e}renderHist();later()}
 const norm=x=>({name:String(x.name||''),brand:String(x.brand||''),mat:String(x.mat||'Jiný'),color:hex(x.color),loc:String(x.loc||'Sklad'),total:num(x.total)||1000,left:Math.max(0,num(x.left)),price:num(x.price),min:num(x.min),tare:x.tare==null||x.tare===''?250:num(x.tare),nobuy:!!x.nobuy,rating:Math.max(0,Math.min(5,Math.round(num(x.rating)))),emptied:x.emptied==='?'||/^\d{4}-\d\d-\d\d$/.test(x.emptied||'')?x.emptied:'',note:String(x.note||''),date:String(x.date||''),url:String(x.url||''),log:Object.values(x.log||{}),photo:okPhoto(x.photo)?x.photo:'',ph:String(x.ph||'').replace(/[^a-z0-9]/gi,''),updated:+x.updated||0,deleted:!!x.deleted});
 function refresh(){spools=Object.entries(recs).filter(([,v])=>!v.deleted).map(([id,v])=>({...v,id}));$('#csv').hidden=!spools.length;render()}
 async function put(id,v){const old=recs[id];v=norm(v);v.emptied=v.left<=0?(old?.emptied||v.emptied||today()):'';v.updated=Math.max(Date.now(),(old?.updated||0)+1);v.ph=!v.photo?'':old&&old.photo===v.photo&&old.ph?old.ph:newId();recs[id]=v;try{await persist()}catch(e){if(old)recs[id]=old;else delete recs[id];throw e}refresh();later()}
@@ -333,7 +375,11 @@ async function sync(){if(!auth||!idb)return;if(running){again=true;return}runnin
   for(const id of new Set([...Object.keys(recs),...Object.keys(remote)])){if(auth!==me)break;const R=remote[id]&&norm(remote[id]),L=recs[id];
    if(R&&(!L||R.updated>L.updated)){if(R.ph){R.photo=L&&L.ph===R.ph&&L.photo?L.photo:await http(u('filamentyFoto/'+R.ph))||'';if(!okPhoto(R.photo))R.photo=''}if(!recs[id]||R.updated>recs[id].updated)recs[id]=R}
    else if(L&&(!R||L.updated>R.updated)){const {photo,...body}=L;if(photo&&L.ph&&R?.ph!==L.ph)await http(u('filamentyFoto/'+L.ph),{method:'PUT',body:JSON.stringify(photo)});await http(u('filamenty/'+id),{method:'PUT',body:JSON.stringify(body)});if(R?.ph&&R.ph!==L.ph)await http(u('filamentyFoto/'+R.ph),{method:'DELETE'})}}
-  await persist();refresh();status(auth===me?'':'Synchronizace je vypnutá.')}
+  const remoteP=await http(u('tisky'))||{};
+  for(const id of new Set([...Object.keys(prints),...Object.keys(remoteP)])){if(auth!==me)break;const R=remoteP[id]&&normP(remoteP[id]),L=prints[id];
+   if(R&&(!L||R.updated>L.updated)){if(R.ph){R.thumb=L&&L.ph===R.ph&&L.thumb?L.thumb:await http(u('tiskyFoto/'+R.ph))||'';if(!okPhoto(R.thumb))R.thumb=''}if(!prints[id]||R.updated>prints[id].updated)prints[id]=R}
+   else if(L&&(!R||L.updated>R.updated)){const {thumb,...body}=L;if(thumb&&L.ph&&R?.ph!==L.ph)await http(u('tiskyFoto/'+L.ph),{method:'PUT',body:JSON.stringify(thumb)});await http(u('tisky/'+id),{method:'PUT',body:JSON.stringify(body)});if(R?.ph&&R.ph!==L.ph)await http(u('tiskyFoto/'+R.ph),{method:'DELETE'})}}
+  await persist();await persistP();refresh();renderHist();status(auth===me?'':'Synchronizace je vypnutá.')}
  catch(e){status(e.status===401||e.status===403||/permission/i.test(e.message)?'Firebase odmítl přístup. Zkontroluj pravidla databáze podle návodu v souboru CTIMNE.':'Synchronizace se nepovedla. Změny zůstávají v zařízení a odešlou se později.')}
  finally{running=false;if(again){again=false;later()}}}
 function cloudDlg(){const f=(l,id,v,x)=>`<label>${l}<input id="${id}" value="${esc(v||'')}" autocapitalize="off" spellcheck="false" ${x||''}></label>`;
@@ -346,9 +392,9 @@ function cloudDlg(){const f=(l,id,v,x)=>`<label>${l}<input id="${id}" value="${e
 function download(name,data,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 dl={save:async o=>download(o.filename,o.data,'text/csv')};
 $('#cloud').onclick=cloudDlg;
-$('#bk').onclick=()=>download('filamenty-zaloha.json',JSON.stringify({app:'filamenty',recs}),'application/json');
-$('#rs').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{const j=JSON.parse(await file.text());if(j.app!=='filamenty')throw 0;let n=0;for(const [id,v] of Object.entries(j.recs)){if(!/^[a-z0-9]+$/i.test(id)||v.deleted)continue;await put(id,v);n++}status('Obnoveno cívek: '+n)}catch{status('Tenhle soubor není záloha Filamentů.')}};
-(async()=>{try{const q=indexedDB.open('filamenty',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');idb=await req(q);recs=await req(idb.transaction('kv').objectStore('kv').get('recs'))||{}}catch{status('Prohlížeč nedovolil ukládat data. Vypni anonymní režim.');return}
+$('#bk').onclick=()=>download('filamenty-zaloha.json',JSON.stringify({app:'filamenty',recs,prints}),'application/json');
+$('#rs').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{const j=JSON.parse(await file.text());if(j.app!=='filamenty')throw 0;let n=0;for(const [id,v] of Object.entries(j.recs)){if(!/^[a-z0-9]+$/i.test(id)||v.deleted)continue;await put(id,v);n++}for(const [id,v] of Object.entries(j.prints||{})){if(!/^[a-z0-9]+$/i.test(id)||v.deleted)continue;await putP(id,v)}status('Obnoveno cívek: '+n+(j.prints?', tisků: '+Object.values(j.prints).filter(x=>!x.deleted).length:''))}catch{status('Tenhle soubor není záloha Filamentů.')}};
+(async()=>{try{const q=indexedDB.open('filamenty',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');idb=await req(q);recs=await req(idb.transaction('kv').objectStore('kv').get('recs'))||{};prints=await req(idb.transaction('kv').objectStore('kv').get('prints'))||{}}catch{status('Prohlížeč nedovolil ukládat data. Vypni anonymní režim.');return}
  col=local;ready=true;status(auth?'':'Data jsou jen v tomto zařízení. Zapni Synchronizaci dole.');refresh();navigator.storage?.persist?.();sync()})();
 addEventListener('online',sync);document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
