@@ -132,7 +132,7 @@ const ppk=s=>s.total>0?s.price/s.total:0;
 const SORTS={mat:(a,b)=>a.mat.localeCompare(b.mat)||a.name.localeCompare(b.name,'cs'),name:(a,b)=>a.name.localeCompare(b.name,'cs'),left:(a,b)=>a.left-b.left,date:(a,b)=>(b.date||'').localeCompare(a.date||''),ppk:(a,b)=>ppk(b)-ppk(a),rating:(a,b)=>b.rating-a.rating||SORTS.mat(a,b)};
 const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:0};
 const g=n=>Math.round(n).toLocaleString('cs-CZ')+' g';
-const isLow=s=>s.left>0&&s.left<=s.min;
+const isLow=s=>Math.round(s.left)>0&&s.left<=s.min;
 function spool(s,size){const f=s?Math.max(0,Math.min(1,s.left/(s.total||1))):0,r=12+f*14;
  return `<svg width="${size}" height="${size}" viewBox="0 0 60 60" style="flex:none" aria-hidden="true"><circle cx="30" cy="30" r="28" fill="none" stroke="var(--line)" stroke-width="3"/>${s&&f>0?`<circle cx="30" cy="30" r="${r}" fill="${hex(s.color)}" stroke="var(--mut)" stroke-width=".7"/>`:''}<circle cx="30" cy="30" r="11" fill="var(--hub)"/><circle cx="30" cy="30" r="4" fill="var(--card)"/></svg>`}
 function render(){
@@ -142,7 +142,7 @@ function render(){
  const m=$('#fm').value,mats=[...new Set(spools.map(s=>s.mat))].sort();
  $('#fm').innerHTML='<option value="">Všechny materiály</option>'+mats.map(x=>`<option>${esc(x)}</option>`).join('');$('#fm').value=mats.includes(m)?m:'';
  const q=$('#q').value.toLowerCase(),fs=$('#fs').value;
- const v=spools.filter(s=>(!$('#fm').value||s.mat===$('#fm').value)&&[s.name,s.brand,s.mat,s.note,s.loc].join(' ').toLowerCase().includes(q)&&(fs==='all'||(fs==='act'&&s.left>0)||(fs==='low'&&isLow(s))||(fs==='done'&&s.left<=0))).sort(SORTS[$('#so').value]||SORTS.mat);shown=v.map(s=>s.id);
+ const v=spools.filter(s=>(!$('#fm').value||s.mat===$('#fm').value)&&[s.name,s.brand,s.mat,s.note,s.loc].join(' ').toLowerCase().includes(q)&&(fs==='all'||(fs==='act'&&Math.round(s.left)>0)||(fs==='low'&&isLow(s))||(fs==='done'&&Math.round(s.left)<=0))).sort(SORTS[$('#so').value]||SORTS.mat);shown=v.map(s=>s.id);
  $('#list').innerHTML=v.length?v.map(s=>`<article class="card sp" style="--c:${hex(s.color)}">${selMode?`<label class="chk"><input type="checkbox" data-pick="${esc(s.id)}" ${picked.has(s.id)?'checked':''}> Vybrat</label>`:''}${okPhoto(s.photo)?`<button class="ph" data-a="photo" data-id="${esc(s.id)}" aria-label="Zvětšit fotku"><img class="photo" src="${s.photo}" alt="Fotka barvy ${esc(s.name)}"></button>`:''}<div class="top">${spool(s,64)}<div><h3>${esc(s.name)}</h3><div class="mut">${esc(s.mat)} · ${esc(s.brand||'bez značky')} · ${esc(s.loc)}</div><div><span class="g">${g(s.left)}</span> <span class="mut">z ${g(s.total)}</span></div>${s.left<=0?`<div class="low">Prázdná${czDate(s.emptied)?' od '+czDate(s.emptied):''}</div>`:isLow(s)?'<div class="low">Dochází</div>':''}</div></div>${czDate(s.date)||s.price||s.rating||okUrl(s.url)?`<div class="mut">${[czDate(s.date)&&'Koupeno '+czDate(s.date),s.price>0&&esc(s.price)+' Kč'+(s.total>0?' ('+Math.round(s.price/s.total*1000)+' Kč/kg)':''),s.rating>0&&'★'.repeat(s.rating),okUrl(s.url)&&`<a href="${esc(s.url)}" target="_blank" rel="noopener" style="color:var(--acc)">Stránka produktu</a>`].filter(Boolean).join(' · ')}</div>`:''}${s.note?`<div class="mut">${esc(s.note)}</div>`:''}<div class="row"><button class="pri" data-a="use" data-id="${esc(s.id)}">Odečíst</button><button data-a="weigh" data-id="${esc(s.id)}">Zvážit</button><button data-a="edit" data-id="${esc(s.id)}">Upravit</button><button data-a="copy" data-id="${esc(s.id)}">Další stejná</button></div></article>`).join(''):`<div class="empty" style="grid-column:1/-1">${spools.length?'Filtru neodpovídá žádná cívka.':'Zatím tu nejsou žádné cívky. Začni tlačítkem Přidat cívku.'}</div>`;
 }
 const okPhoto=p=>typeof p==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p);
@@ -180,7 +180,7 @@ async function zipRead(file,match,bin){const b=new Uint8Array(await file.arrayBu
 async function unzip(file){const r=await zipRead(file,n=>n==='Metadata/slice_info.config');if(!r.length)fail('V souboru chybí údaje o spotřebě. Vyexportuj naslicovaný soubor (.gcode.3mf).');return r[0].text}
 function plates(xml){return [...new DOMParser().parseFromString(xml,'text/xml').querySelectorAll('plate')].map((p,i)=>({n:p.querySelector('metadata[key="index"]')?.getAttribute('value')||i+1,f:[...p.querySelectorAll('filament')].map(f=>({type:f.getAttribute('type')||'',color:(f.getAttribute('color')||'').slice(0,7),g:num(f.getAttribute('used_g'))})).filter(f=>f.g>0),t:num(p.querySelector('metadata[key="prediction"]')?.getAttribute('value'))})).filter(p=>p.f.length)}
 const dist=(a,b)=>[1,3,5].reduce((s,i)=>s+(parseInt(hex(a).substr(i,2),16)-parseInt(hex(b).substr(i,2),16))**2,0);
-function guess(f){const score=s=>(s.mat.startsWith(f.type)?0:1e6)+dist(s.color,f.color)+(/^AMS|Ext/.test(s.loc)?0:500);return spools.filter(s=>s.left>0).sort((a,b)=>score(a)-score(b)).find(s=>s.mat.startsWith(f.type))?.id||''}
+function guess(f){const score=s=>(s.mat.startsWith(f.type)?0:1e6)+dist(s.color,f.color)+(/^AMS|Ext/.test(s.loc)?0:500);return spools.filter(s=>Math.round(s.left)>0).sort((a,b)=>score(a)-score(b)).find(s=>s.mat.startsWith(f.type))?.id||''}
 /* ---------- cena tisku a historie ---------- */
 const DENS=m=>/PETG/i.test(m)?1.27:/ABS/i.test(m)?1.04:/ASA/i.test(m)?1.07:/TPU/i.test(m)?1.21:/^PA/i.test(m)?1.14:/^PC/i.test(m)?1.2:1.24;
 const tri=(a,b,c)=>a[0]*(b[1]*c[2]-b[2]*c[1])-a[1]*(b[0]*c[2]-b[2]*c[0])+a[2]*(b[0]*c[1]-b[1]*c[0]);
@@ -208,7 +208,7 @@ function renderThumb(T){const N=T.length/9;if(!N)return'';const st=Math.max(1,Ma
 const pt=v=>{v=String(v).trim().replace(',','.');const m=v.match(/^(\d+):(\d{1,2})$/);if(m)return +m[1]+ +m[2]/60;const n=parseFloat(v);return isFinite(n)?n:0};
 const hm=h=>{const m=Math.round(h*60);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
 const r2=x=>Math.round(x*100)/100;
-function costDlg(pre){const act=spools.filter(x=>x.left>0).sort(SORTS.mat);
+function costDlg(pre){const act=spools.filter(x=>Math.round(x.left)>0).sort(SORTS.mat);
  if(!act.length){open('<h2>Cena tisku</h2><div class="mut">Nejdřív přidej aspoň jednu cívku s cenou, materiál se počítá z její ceny.</div>',async()=>{});$('#ok').hidden=true;return}
  let cfg={kwh:5.5,w:150,wear:3,waste:8,margin:0,fill:40,spd:15};try{Object.assign(cfg,JSON.parse(localStorage.getItem('filamenty-cost')||'{}'))}catch{}
  const def=(act.find(x=>/^PLA/.test(x.mat))||act[0]).id;let lines=[{g:0,sid:def}],thumb='';
@@ -286,7 +286,7 @@ const kgs=n=>n>=1000?(n/1000).toLocaleString('cs-CZ',{maximumFractionDigits:2})+
 function usage(){const out=[];for(const s of spools){const ppg=s.total>0?s.price/s.total:0,base={mat:s.mat,brand:s.brand||'Bez značky',color:s.color,name:s.name,sid:s.id},ds=(s.log||[]).map(logIso).filter(Boolean).sort(),y=(s.date||ds[0]||today()).slice(0,4);let lg=0;
  for(const x of s.log||[]){const gg=num(x.g);if(gg<=0)continue;lg+=gg;const d=logIso(x);out.push({...base,d:d||y+'-00-00',nodate:!d,g:gg,cost:gg*ppg})}
  const rest=Math.round((s.total-s.left-lg)*10)/10;if(rest>0.5)out.push({...base,d:y+'-00-00',nodate:true,g:rest,cost:rest*ppg})}return out}
-const STAV=s=>s.left<=0?'Prázdná':isLow(s)?'Dochází':s.left>=s.total?'Nová':'Načatá';
+const STAV=s=>Math.round(s.left)<=0?'Prázdná':isLow(s)?'Dochází':s.left>=s.total?'Nová':'Načatá';
 function tbl(head,rows,foot){const t=r=>`<tr>${r.map((c,i)=>`<${i?'td':'th'}>${esc(c)}</${i?'td':'th'}>`).join('')}</tr>`;return `<div style="overflow-x:auto"><table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(t).join('')}${foot?`<tr class="tot">${foot.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`:''}</tbody></table></div>`}
 function groupTbl(keyf,label){const m={};for(const s of spools){const k=keyf(s);const o=m[k]=m[k]||{n:0,on:0,left:0,used:0,paid:0,val:0};o.n++;if(s.left>0)o.on++;o.left+=s.left;o.used+=Math.max(0,s.total-s.left);o.paid+=s.price;o.val+=s.total>0?s.price*s.left/s.total:0}
  const rows=Object.entries(m).sort((a,b)=>b[1].n-a[1].n),row=([k,o])=>[k,o.n,o.on,(o.left/1000).toLocaleString('cs-CZ',{maximumFractionDigits:2}),(o.used/1000).toLocaleString('cs-CZ',{maximumFractionDigits:2}),kc(o.paid),kc(o.val)],T=rows.reduce((a,[,o])=>{for(const k in o)a[k]=(a[k]||0)+o[k];return a},{});
@@ -328,7 +328,7 @@ function report(){const U=usage(),yr=String(ry),ym=yr+'-'+String(rm).padStart(2,
  <div class="card"><h3>Podle typu</h3>${groupTbl(s=>s.mat,'Typ')}</div>
  <div class="card"><h3>Podle výrobce</h3>${groupTbl(s=>s.brand||'Bez značky','Výrobce')}</div>`:''}
  <div class="mut">Měsíční a denní spotřeba vychází z odečtených tisků. Roční spotřeba navíc zahrnuje to, co chybí do plné cívky podle jejího stavu, i když k tomu není datum. Cena spotřebovaného vychází z ceny a hmotnosti cívky. Smazaná cívka z přehledu zmizí i s historií.</div>`}
-function shop(){const L=spools.filter(s=>!s.nobuy&&(s.left<=0||isLow(s))).sort((a,b)=>a.left-b.left),tot=L.reduce((a,s)=>a+s.price,0);
+function shop(){const L=spools.filter(s=>!s.nobuy&&(Math.round(s.left)<=0||isLow(s))).sort((a,b)=>a.left-b.left),tot=L.reduce((a,s)=>a+s.price,0);
  $('#buy').innerHTML=`<div class="row between"><h2>K dokoupení</h2><span class="mut">${L.length} ks · odhad ${kc(tot)}</span></div>`+(L.length?`<div class="grid">${L.map(s=>`<article class="card sp" style="--c:${hex(s.color)}"><div class="top">${spool(s,48)}<div><h3>${esc(s.name)}</h3><div class="mut">${esc(s.mat)} · ${esc(s.brand||'bez značky')}${s.rating?' · '+'★'.repeat(s.rating):''}</div><div class="low">${s.left<=0?'Prázdná':'Zbývá '+g(s.left)}</div><div class="mut">${s.price>0?esc(s.price)+' Kč'+(s.total>0?' · '+Math.round(s.price/s.total*1000)+' Kč/kg':''):'cena neznámá'}</div></div></div><div class="row">${okUrl(s.url)?`<a class="btn pri" href="${esc(s.url)}" target="_blank" rel="noopener">Otevřít obchod</a>`:'<span class="mut">bez odkazu</span>'}<button data-a="rebuy" data-id="${esc(s.id)}">Koupeno znovu</button><button data-a="nobuy" data-id="${esc(s.id)}">Nekupovat</button></div></article>`).join('')}</div>`:'<div class="empty">Nic nedochází. Cívky pod limitem a prázdné se objeví tady.</div>')}
 $('#buy').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const s=spools.find(x=>x.id===b.dataset.id);if(!s)return;
  if(b.dataset.a==='nobuy'){try{await save({...s,nobuy:true})}catch{status('Uložení se nepovedlo.')}}
